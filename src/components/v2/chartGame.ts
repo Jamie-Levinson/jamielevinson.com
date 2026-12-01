@@ -88,11 +88,24 @@ export interface GameView {
   touch?: boolean;
 }
 
+export type GameEvent =
+  | 'jump'
+  | 'shoot'
+  | 'bugHit'
+  | 'bugKill'
+  | 'blockBreak'
+  | 'hurt'
+  | 'waveClear'
+  | 'gameOver'
+  | 'win';
+
 export interface GameOptions {
   /** Where the player begins (top-left, in cells) instead of dropping in at the middle. */
   start?: Point;
   /** Bugs arrive no further than this many columns from the player, for when only part of the world is on screen. */
   spawnWithin?: number;
+  /** Called on gameplay moments (jumping, shooting, hits, waves) for sound or other feedback. */
+  onEvent?: (event: GameEvent) => void;
 }
 
 export type GameState = 'ready' | 'between' | 'playing' | 'over' | 'won';
@@ -228,6 +241,7 @@ export function createChartGame(
   const { cols, tiles, hp, waves } = level;
   const original = hp.slice();
   const T = TUNING;
+  const emit = options.onEvent;
 
   let state: GameState = 'ready';
   let score = 0;
@@ -305,6 +319,7 @@ export function createChartGame(
     hp[cell] -= 1;
     const broken = hp[cell] === 0;
     burst(col + 0.5, row + 0.5, broken ? 7 : 2, tone, broken ? 9 : 5);
+    if (broken) emit?.('blockBreak');
     return true;
   }
 
@@ -371,6 +386,7 @@ export function createChartGame(
       p.vy = -T.player.jump;
       p.buffer = 0;
       p.coyote = 0;
+      emit?.('jump');
     }
     if (!input.jump && p.vy < -T.player.jumpCut) p.vy = -T.player.jumpCut;
 
@@ -397,6 +413,7 @@ export function createChartGame(
         dy = 1; // shoot straight down while airborne, to dig or to hover a little
       }
       shots.push({ x: cx + dx * 0.45, y: cy + dy * 0.45, vx: dx * T.gun.speed, vy: dy * T.gun.speed, life: T.gun.life });
+      emit?.('shoot');
       p.vx -= dx * T.gun.recoil;
       p.vy -= dy * T.gun.recoil * 4;
       p.cooldown = 1 / T.gun.rate;
@@ -492,6 +509,9 @@ export function createChartGame(
       state = 'over';
       shake = 10;
       burst(p.x + p.w / 2, p.y + p.h / 2, 18, 0, 13);
+      emit?.('gameOver');
+    } else {
+      emit?.('hurt');
     }
   }
 
@@ -531,8 +551,10 @@ export function createChartGame(
             burst(bug.x + bug.w / 2, bug.y + bug.h / 2, 10, tone, 10);
             shake = Math.max(shake, 2.5);
             bugs.splice(j, 1);
+            emit?.('bugKill');
           } else {
             burst(shot.x, shot.y, 2, tone, 5);
+            emit?.('bugHit');
           }
           break;
         }
@@ -576,11 +598,13 @@ export function createChartGame(
       if (wave >= waves.length) {
         wave = waves.length - 1;
         state = 'won';
+        emit?.('win');
         return;
       }
       state = 'between';
       banner = T.wave.pause;
       player.hp = Math.min(T.player.hp, player.hp + 1);
+      emit?.('waveClear');
     }
   }
 

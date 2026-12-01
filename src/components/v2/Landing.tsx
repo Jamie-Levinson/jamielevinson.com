@@ -6,6 +6,7 @@ import type { Invite } from './chartInvite';
 import ContributionField from './ContributionField';
 import Lately from './Lately';
 import { SketchFilters, Underline } from './sketch';
+import SoundEffects from './SoundEffects';
 import ThemeSwitch from './ThemeSwitch';
 import { getContributions } from '@/lib/contributions';
 import { getLately } from '@/lib/lately';
@@ -115,10 +116,20 @@ const projects: Entry[] = [
   },
 ];
 
+const ACCENT_PITCH = [960, 1080, 1220, 1360, 1520];
+const SOCIAL_PITCH = [1180, 1340, 1520, 1760];
+
 /** A name in running text, underlined by hand in its own colour. The line is drawn on load and shakes on hover. */
 function Accent({ href, accent, order, children }: { href: string; accent: string; order: number; children: ReactNode }) {
   return (
-    <a className={styles.accent} href={href} {...external} style={tint(accent, order)}>
+    <a
+      className={styles.accent}
+      href={href}
+      {...external}
+      style={tint(accent, order)}
+      data-sound="tick"
+      data-pitch={ACCENT_PITCH[order] ?? 1100}
+    >
       {children}
       <Underline seed={order * 17 + 3} />
     </a>
@@ -127,8 +138,17 @@ function Accent({ href, accent, order, children }: { href: string; accent: strin
 
 /** GitHub, LinkedIn, X and email, as icons. Used at the top of the page and again at the bottom. */
 function Socials() {
-  return links.map(({ label, href, icon: Icon, accent }) => (
-    <a key={label} href={href} aria-label={label} title={label} style={tint(accent, 0)} {...(href.startsWith('http') ? external : {})}>
+  return links.map(({ label, href, icon: Icon, accent }, index) => (
+    <a
+      key={label}
+      href={href}
+      aria-label={label}
+      title={label}
+      style={tint(accent, 0)}
+      data-sound="tick"
+      data-pitch={SOCIAL_PITCH[index] ?? 1340}
+      {...(href.startsWith('http') ? external : {})}
+    >
       <Icon aria-hidden />
     </a>
   ));
@@ -137,11 +157,21 @@ function Socials() {
 function Rows({ title, entries, from }: { title: string; entries: Entry[]; from: number }) {
   return (
     <section className={styles.section}>
-      <h2>{title}</h2>
+      <h2 data-sound="strum" data-pitch={from === 0 ? 820 : 940}>
+        {title}
+      </h2>
       <ul className={styles.rows}>
         {entries.map((entry, index) => (
           <li key={entry.name}>
-            <a className={styles.row} href={entry.href} {...external} style={tint(entry.accent, from + index)}>
+            <a
+              className={styles.row}
+              href={entry.href}
+              {...external}
+              style={tint(entry.accent, from + index)}
+              data-sound="tick"
+              data-pitch={740 + index * 75}
+              data-gain="0.075"
+            >
               <span className={styles.name}>
                 {/* A logo, or for projects a cell in the language's colour. Grey until the row is hovered. */}
                 <span className={styles.chip} aria-hidden>
@@ -175,6 +205,7 @@ export default async function Landing({ invite }: { invite?: Invite }) {
   return (
     <div className={`${sans.variable} ${mono.variable} ${styles.page}`}>
       <SketchFilters />
+      <SoundEffects />
 
       <header className={styles.top}>
         <h1>Jamie Levinson</h1>
