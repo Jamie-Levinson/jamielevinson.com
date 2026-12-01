@@ -2,6 +2,7 @@
 
 import { useTheme } from 'next-themes';
 import { FaMoon, FaSun } from 'react-icons/fa6';
+import { playToggle } from '@/lib/sound';
 import styles from './ThemeSwitch.module.css';
 
 /**
@@ -16,7 +17,13 @@ export default function ThemeSwitch() {
       type="button"
       className={styles.switch}
       aria-label="Switch between light and dark"
-      onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+      data-sound="tick"
+      data-pitch="1920"
+      onClick={() => {
+        const next = resolvedTheme === 'dark' ? 'light' : 'dark';
+        playToggle(next === 'light');
+        setTheme(next);
+      }}
     >
       <FaSun className={styles.sun} aria-hidden />
       <FaMoon className={styles.moon} aria-hidden />

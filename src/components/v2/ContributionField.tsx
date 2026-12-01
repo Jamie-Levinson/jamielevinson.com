@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { ContributionDay } from '@/lib/contributions';
+import { playGameEvent, playGameExit, playGameStart, playRipple, playShuffle, playTick } from '@/lib/sound';
 import { createChartGame, HEAD, ROWS, type ChartGame, type GameInput, type GameLevel, type Point } from './chartGame';
 import { createBoardy, createBug, type ChartInvite, type Invite, type InviteHost } from './chartInvite';
 import { Underline } from './sketch';
@@ -10,10 +11,10 @@ import styles from './ContributionField.module.css';
 type View = 'calendar' | 'weekday' | 'busiest' | 'play';
 type Slot = [col: number, row: number];
 
-const VIEWS: { id: View; label: string }[] = [
-  { id: 'calendar', label: 'Calendar' },
-  { id: 'weekday', label: 'Weekday' },
-  { id: 'busiest', label: 'Busiest' },
+const VIEWS: { id: Exclude<View, 'play'>; label: string; pitch: number }[] = [
+  { id: 'calendar', label: 'Calendar', pitch: 920 },
+  { id: 'weekday', label: 'Weekday', pitch: 1040 },
+  { id: 'busiest', label: 'Busiest', pitch: 1180 },
 ];
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -714,10 +715,20 @@ export default function ContributionField({ days, total, invite, replay = false 
       locate();
       if (pointer || wasInside) kick();
     };
-    /** The row scrolled sideways: remember where, and let the lamp follow (see restPoint). */
+    /** The row scrolled sideways: remember where, let the lamp follow (see restPoint), and tick softly like a wheel picker. */
+    let lastPanStep = -1;
     const onPan = () => {
       if (current === 'play') return; // the camera is doing it
       fromEnd = Math.max(0, stage.scrollWidth - stage.clientWidth - stage.scrollLeft);
+      if (narrow && pitch > 0) {
+        const step = Math.floor(stage.scrollLeft / (pitch * 2));
+        if (lastPanStep >= 0 && step !== lastPanStep) {
+          const span = Math.max(1, stage.scrollWidth - stage.clientWidth);
+          const progress = clamp01(stage.scrollLeft / span);
+          playTick(760 + progress * 480, 0.035);
+        }
+        lastPanStep = step;
+      }
       if (touch) {
         touch = null; // a tapped day gives the lamp back once the row moves
         hover = -1;
@@ -766,6 +777,8 @@ export default function ContributionField({ days, total, invite, replay = false 
       if (event.pointerType === 'touch') return; // may be the start of a scroll; onTap handles a real tap
       const point = fieldPoint(event);
       if (onInvitation(point)) return accept();
+      const target = hit(point.x, point.y);
+      playRipple(target >= 0 ? cells[target].level : 0);
       if (!reduced.matches) ripples.push({ ...point, at: performance.now() });
       kick();
     };
@@ -773,6 +786,8 @@ export default function ContributionField({ days, total, invite, replay = false 
       if (downWith !== 'touch' || current === 'play') return;
       const point = fieldPoint(event);
       if (onInvitation(point)) return accept();
+      const target = hit(point.x, point.y);
+      playRipple(target >= 0 ? cells[target].level : 0);
       if (!reduced.matches) ripples.push({ ...point, at: performance.now() });
       touchAt(point);
     };
@@ -825,7 +840,7 @@ export default function ContributionField({ days, total, invite, replay = false 
       hp = level.hp;
       // On a narrow screen only part of the year is in view, so bugs arrive from just outside it.
       const spawnWithin = narrow ? Math.max(8, stage.clientWidth / PLAY_PITCH / 2 + 3) : undefined;
-      game = createChartGame(level, readBest(), Math.random, { start: startAt, spawnWithin });
+      game = createChartGame(level, readBest(), Math.random, { start: startAt, spawnWithin, onEvent: playGameEvent });
       startAt = undefined;
       camera = stage.scrollLeft;
       actor?.rest(performance.now());
@@ -917,8 +932,12 @@ export default function ContributionField({ days, total, invite, replay = false 
         if (previous === 'play') stopGame();
         measure(); // the game has its own scale on a narrow screen
         fit();
-        if (next === 'play') startGame();
-        else {
+        if (next === 'play') {
+          playGameStart();
+          startGame();
+        } else {
+          if (previous === 'play') playGameExit();
+          else playShuffle(next);
           actor?.rest(performance.now()); // it belongs to the resting calendar, and comes back there
           canvas.style.cursor = '';
           if (narrow) {
@@ -980,8 +999,8 @@ export default function ContributionField({ days, total, invite, replay = false 
       </div>
       <div className={styles.caption}>
         <div className={styles.views} role="group" aria-label="Arrange the chart">
-          {VIEWS.map(({ id, label }) => (
-            <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>
+          {VIEWS.map(({ id, label, pitch }) => (
+            <button key={id} type="button" aria-pressed={view === id} data-sound="tick" data-pitch={pitch} onClick={() => setView(id)}>
               {label}
             </button>
           ))}
@@ -989,6 +1008,8 @@ export default function ContributionField({ days, total, invite, replay = false 
             type="button"
             className={loud ? `${styles.play} ${styles.loud}` : styles.play}
             aria-pressed={playing}
+            data-sound="tick"
+            data-pitch="1340"
             onClick={() => setView(playing ? 'calendar' : 'play')}
           >
             {loud && <BoxIcon />}
@@ -1000,7 +1021,7 @@ export default function ContributionField({ days, total, invite, replay = false 
         </div>
         {note && !playing ? (
           // An invitation's line stands in for the caption, and is itself a way in.
-          <button type="button" className={styles.note} onClick={() => setView('play')}>
+          <button type="button" className={styles.note} data-sound="tick" data-pitch="1340" onClick={() => setView('play')}>
             {note}
           </button>
         ) : (
@@ -1041,7 +1062,10 @@ function Pad({ hold }: { hold(key: PadKey, down: boolean): void }) {
     const next = event.clientX < box.left + box.width / 2 ? 'left' : 'right';
     hold('left', next === 'left');
     hold('right', next === 'right');
-    setSide(next);
+    setSide((prev) => {
+      if (prev !== next) playTick(next === 'left' ? 620 : 720, 0.045, true);
+      return next;
+    });
   };
   const release = () => {
     hold('left', false);

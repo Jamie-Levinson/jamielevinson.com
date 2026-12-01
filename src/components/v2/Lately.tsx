@@ -47,6 +47,8 @@ export default function Lately({ initial, from }: { initial: LatelyFact[]; from:
             rel="noopener noreferrer"
             title={fact.line}
             aria-label={fact.line}
+            data-sound="tick"
+            data-pitch={1120 + index * 140}
             style={{ '--accent': fact.accent, '--order': from + index } as CSSProperties}
           >
             <span className={styles.factChip} aria-hidden>
